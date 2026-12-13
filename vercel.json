@@ -1,0 +1,13 @@
+{
+  "functions": {
+    "api/ais.ts": {
+      "maxDuration": 30
+    },
+    "api/intel.ts": {
+      "maxDuration": 60
+    },
+    "api/data.ts": {
+      "maxDuration": 30
+    }
+  }
+}
