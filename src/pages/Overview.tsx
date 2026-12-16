@@ -45,7 +45,7 @@ export default function Overview() {
   }, [q24]);
   const magDist = useMemo(() => {
     const b = [2.5, 3, 4, 5, 6, 7].map((m, i, a) => ({ label: i === a.length - 1 ? `${m}+` : `${m}–${a[i + 1]}`, min: m, max: a[i + 1] ?? 99, count: 0 }));
-    for (const q of q24) b.find((x) => q.mag >= x.min && q.mag < x.max)!.count++;
+    for (const q of q24) { const bin = b.find((x) => q.mag >= x.min && q.mag < x.max); if (bin) bin.count++; }
     return b;
   }, [q24]);
   const eonetCats = useMemo(() => {
