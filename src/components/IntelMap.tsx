@@ -168,6 +168,7 @@ export function IntelMap({
     <div className={cx("relative h-full w-full overflow-hidden", className)}>
       <MapContainer center={[start.lat, start.lon]} zoom={start.zoom} minZoom={2} worldCopyJump zoomControl={false} preferCanvas className="h-full w-full" attributionControl>
         <TileLayer key={basemap.id} url={basemap.url} attribution={basemap.attribution} maxZoom={basemap.maxZoom} maxNativeZoom={basemap.maxNativeZoom} subdomains={basemap.subdomains ?? "abc"} />
+        {basemap.labelsUrl && <TileLayer key={basemap.id + "-labels"} url={basemap.labelsUrl} maxZoom={basemap.maxZoom} maxNativeZoom={basemap.maxNativeZoom} zIndex={450} />}
         {tileOverlays.map((o) => (
           <OverlayTiles key={o.id + o.url} o={o} onError={(id) => setTileErrors((t) => ({ ...t, [id]: (t[id] ?? 0) + 1 }))} />
         ))}
