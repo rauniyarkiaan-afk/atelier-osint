@@ -85,6 +85,41 @@ export interface Flight {
   onGround: boolean;
   lastContact: number; // ms
   typeCode?: string;
+  /** airline, private (general aviation / business), military, rotorcraft, other */
+  cls: FlightClass;
+  registration?: string;
+  typeDesc?: string;
+  year?: string;
+  altGeomM?: number | null;
+  squawk?: string;
+  emergency?: string;
+  category?: string;
+  ias?: number;
+  tas?: number;
+  mach?: number;
+  navAltM?: number;
+  navHeading?: number;
+  messages?: number;
+  rssi?: number;
+}
+export type FlightClass = "airline" | "private" | "military" | "rotorcraft" | "other";
+export const FLIGHT_CLASS: Record<FlightClass, { label: string; color: string }> = {
+  airline: { label: "Commercial (airline)", color: "#f8fafc" },
+  private: { label: "Private / general aviation", color: "#fbbf24" },
+  military: { label: "Military / government", color: "#f87171" },
+  rotorcraft: { label: "Helicopter", color: "#4ade80" },
+  other: { label: "Other / unidentified", color: "#93c5fd" },
+};
+const ADSB_CATEGORY: Record<string, string> = {
+  A1: "Light (< 7 t)", A2: "Small (7–34 t)", A3: "Large (34–136 t)", A4: "High-vortex large (B757)", A5: "Heavy (> 136 t)", A6: "High performance", A7: "Rotorcraft",
+  B1: "Glider / sailplane", B2: "Lighter-than-air", B3: "Parachutist", B4: "Ultralight", B6: "Drone (UAV)", B7: "Space vehicle", C1: "Emergency surface vehicle", C2: "Service surface vehicle", C3: "Ground obstruction",
+};
+function classify(callsign: string, cat?: string, military?: boolean): FlightClass {
+  if (military) return "military";
+  if (cat === "A7") return "rotorcraft";
+  if (isAirlineCallsign(callsign)) return "airline";
+  if (callsign || cat) return "private";
+  return "other";
 }
 const AIRLINE_CALLSIGN = /^[A-Z]{3}\d[0-9A-Z]{0,3}$/;
 export const isAirlineCallsign = (c: string) => AIRLINE_CALLSIGN.test(c.trim().toUpperCase());
@@ -102,6 +137,7 @@ export interface FlightSnapshot {
 /** bbox = [west, south, east, north] */
 export async function getFlights(provider: "opensky" | "adsblol", bbox: [number, number, number, number]): Promise<FlightSnapshot> {
   let all: Flight[] = [];
+  let optedOut = 0;
   let url: string;
   let fetchedAt: number;
   let dataTime: number;
@@ -125,6 +161,8 @@ export async function getFlights(provider: "opensky" | "adsblol", bbox: [number,
         track: s[10] as number | null,
         vRate: s[11] as number | null,
         lastContact: ((s[4] as number) ?? r.data.time) * 1000,
+        squawk: (s[14] as string | null) ?? undefined,
+        cls: classify(String(s[1] ?? "").trim()),
       }));
   } else {
     const [w, s, e, n] = bbox;
@@ -132,12 +170,14 @@ export async function getFlights(provider: "opensky" | "adsblol", bbox: [number,
     const lon = (w + e) / 2;
     const distNm = Math.min(250, Math.max(25, Math.round((Math.max(n - s, (e - w) * Math.cos((lat * Math.PI) / 180)) * 60) / 2)));
     url = `https://api.adsb.lol/v2/lat/${lat.toFixed(3)}/lon/${lon.toFixed(3)}/dist/${distNm}`;
-    type A = { hex: string; flight?: string; lat?: number; lon?: number; alt_baro?: number | "ground"; gs?: number; track?: number; baro_rate?: number; seen_pos?: number; t?: string };
+    type A = { hex: string; flight?: string; lat?: number; lon?: number; alt_baro?: number | "ground"; alt_geom?: number; gs?: number; track?: number; true_heading?: number; baro_rate?: number; geom_rate?: number; seen_pos?: number; t?: string; r?: string; desc?: string; year?: string; dbFlags?: number; squawk?: string; emergency?: string; category?: string; ias?: number; tas?: number; mach?: number; nav_altitude_mcp?: number; nav_heading?: number; messages?: number; rssi?: number };
     const r = await fetchSource<{ ac: A[]; now: number }>("adsblol", url, { ttl: 20_000, timeout: 25_000 });
     fetchedAt = r.fetchedAt;
     dataTime = r.data.now;
+    // dbFlags: 1 military, 4 PIA, 8 LADD. Owners who opted out of public display (PIA/LADD) are left out, as FlightAware does.
+    optedOut = (r.data.ac ?? []).filter((a) => ((a.dbFlags ?? 0) & 12) !== 0).length;
     all = (r.data.ac ?? [])
-      .filter((a) => typeof a.lat === "number" && typeof a.lon === "number")
+      .filter((a) => typeof a.lat === "number" && typeof a.lon === "number" && ((a.dbFlags ?? 0) & 12) === 0)
       .map((a) => ({
         icao24: a.hex,
         callsign: (a.flight ?? "").trim(),
@@ -151,38 +191,78 @@ export async function getFlights(provider: "opensky" | "adsblol", bbox: [number,
         vRate: a.baro_rate !== undefined ? a.baro_rate * 0.00508 : null,
         lastContact: r.data.now - (a.seen_pos ?? 0) * 1000,
         typeCode: a.t,
+        registration: a.r,
+        typeDesc: a.desc,
+        year: a.year,
+        altGeomM: typeof a.alt_geom === "number" ? a.alt_geom * 0.3048 : null,
+        squawk: a.squawk,
+        emergency: a.emergency && a.emergency !== "none" ? a.emergency : undefined,
+        category: a.category,
+        ias: a.ias,
+        tas: a.tas,
+        mach: a.mach,
+        navAltM: a.nav_altitude_mcp !== undefined ? a.nav_altitude_mcp * 0.3048 : undefined,
+        navHeading: a.nav_heading,
+        messages: a.messages,
+        rssi: a.rssi,
+        cls: classify((a.flight ?? "").trim(), a.category, ((a.dbFlags ?? 0) & 1) === 1),
       }));
   }
-  const flights = all.filter((f) => isAirlineCallsign(f.callsign));
-  return { flights, hidden: all.length - flights.length, total: all.length, provider, fetchedAt, dataTime, url };
+  return { flights: all, hidden: optedOut, total: all.length + optedOut, provider, fetchedAt, dataTime, url };
 }
 
 export function flightToItem(f: Flight, snap: FlightSnapshot): IntelItem {
   const src = snap.provider === "opensky" ? { name: "OpenSky Network", id: "opensky" } : { name: "adsb.lol", id: "adsblol" };
+  const cls = FLIGHT_CLASS[f.cls];
+  const ident = f.callsign || f.registration || f.icao24.toUpperCase();
+  const m = (v?: number | null) => (v === null || v === undefined ? "—" : `${Math.round(v).toLocaleString()} m (${Math.round(v * 3.28084).toLocaleString()} ft)`);
+  const facts: [string, string][] = [
+    ["Class", cls.label],
+    ["Callsign", f.callsign || "—"],
+    ["Registration", f.registration || "—"],
+    ["ICAO 24-bit address", f.icao24.toUpperCase()],
+    ["Aircraft type", [f.typeCode, f.typeDesc].filter(Boolean).join(" · ") || "—"],
+    ...(f.year ? ([["Year built", f.year]] as [string, string][]) : []),
+    ["Emitter category", f.category ? `${f.category}${ADSB_CATEGORY[f.category] ? ` · ${ADSB_CATEGORY[f.category]}` : ""}` : "—"],
+    ["Barometric altitude", f.onGround ? "On the ground" : m(f.altM)],
+    ...(f.altGeomM ? ([["GPS altitude", m(f.altGeomM)]] as [string, string][]) : []),
+    ...(f.navAltM ? ([["Selected altitude (autopilot)", m(f.navAltM)]] as [string, string][]) : []),
+    ["Ground speed", f.speedKmh !== null ? `${Math.round(f.speedKmh)} km/h (${Math.round(f.speedKmh / 1.852)} kt)` : "—"],
+    ...(f.ias ? ([["Indicated airspeed", `${f.ias} kt`]] as [string, string][]) : []),
+    ...(f.tas ? ([["True airspeed", `${f.tas} kt`]] as [string, string][]) : []),
+    ...(f.mach ? ([["Mach", f.mach.toFixed(3)]] as [string, string][]) : []),
+    ["Track", f.track !== null ? `${Math.round(f.track)}°` : "—"],
+    ...(f.navHeading !== undefined ? ([["Selected heading", `${Math.round(f.navHeading)}°`]] as [string, string][]) : []),
+    ["Vertical rate", f.vRate !== null ? `${f.vRate > 0 ? "+" : ""}${Math.round(f.vRate * 196.85).toLocaleString()} ft/min` : "—"],
+    ["Squawk", f.squawk ? `${f.squawk}${f.squawk === "7700" ? " (emergency)" : f.squawk === "7600" ? " (radio failure)" : f.squawk === "7500" ? " (unlawful interference)" : ""}` : "—"],
+    ...(f.emergency ? ([["Emergency status", f.emergency]] as [string, string][]) : []),
+    ...(f.originCountry ? ([["Registration country", f.originCountry]] as [string, string][]) : []),
+    ["Position", `${f.lat.toFixed(4)}, ${f.lon.toFixed(4)}`],
+    ...(f.messages ? ([["ADS-B messages received", f.messages.toLocaleString()]] as [string, string][]) : []),
+  ];
+  const related = [
+    ...(f.callsign ? [{ label: "Flight on FlightAware", url: `https://www.flightaware.com/live/flight/${encodeURIComponent(f.callsign)}` }] : []),
+    { label: "Aircraft on adsb.lol", url: `https://adsb.lol/?icao=${f.icao24}` },
+    ...(f.registration ? [{ label: "Registration on FlightAware", url: `https://www.flightaware.com/resources/registration/${encodeURIComponent(f.registration)}` }] : []),
+  ];
   return {
     id: `fl-${f.icao24}`,
     layer: "flights",
-    name: `Flight ${f.callsign}`,
+    name: `${f.cls === "airline" ? "Flight" : f.cls === "military" ? "Military" : f.cls === "rotorcraft" ? "Helicopter" : "Aircraft"} ${ident}`,
     lat: f.lat,
     lon: f.lon,
-    description: `Airline flight ${f.callsign}${f.onGround ? " on the ground" : ""}. Position from crowdsourced ADS-B receivers; last contact ${Math.max(0, Math.round((snap.dataTime - f.lastContact) / 1000))} s before the snapshot.`,
+    description: `${cls.label} aircraft ${ident}${f.typeDesc ? ` (${f.typeDesc})` : ""}${f.onGround ? " on the ground" : ""}. Position from crowdsourced ADS-B receivers; last contact ${Math.max(0, Math.round((snap.dataTime - f.lastContact) / 1000))} s before the snapshot.`,
     updated: f.lastContact,
     sourceId: src.id,
     sourceName: src.name,
     sourceUrl: snap.provider === "opensky" ? "https://opensky-network.org/network/explorer" : "https://adsb.lol/",
     reliability: "community",
     freshness: "near-real-time",
-    category: "Flight",
+    category: cls.label,
+    severity: f.emergency || ["7500", "7600", "7700"].includes(f.squawk ?? "") ? 1 : 0,
     heading: f.track ?? undefined,
-    facts: [
-      ["Callsign", f.callsign],
-      ["Altitude", f.altM !== null ? `${Math.round(f.altM).toLocaleString()} m` : "—"],
-      ["Ground speed", f.speedKmh !== null ? `${Math.round(f.speedKmh)} km/h` : "—"],
-      ["Heading", f.track !== null ? `${Math.round(f.track)}°` : "—"],
-      ...(f.typeCode ? ([["Aircraft type", f.typeCode]] as [string, string][]) : []),
-      ...(f.originCountry ? ([["Registration country", f.originCountry]] as [string, string][]) : []),
-    ],
-    related: [{ label: "Search flight number (FlightAware)", url: `https://www.flightaware.com/live/flight/${encodeURIComponent(f.callsign)}` }],
+    facts,
+    related,
   };
 }
 

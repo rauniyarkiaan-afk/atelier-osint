@@ -59,25 +59,51 @@ export function CameraView({ cam, name, compact, className }: { cam: CameraRef; 
 }
 
 function Snapshot({ url, refreshMs }: { url: string; refreshMs: number }) {
-  const [tick, setTick] = useState(0);
+  // Agencies update stills every ~10 s–2 min; poll every 10–15 s and swap only when the next frame has fully loaded.
+  const every = Math.min(15_000, Math.max(10_000, refreshMs || 10_000));
+  const bust = () => url + (url.includes("?") ? "&" : "?") + "t=" + Date.now();
+  const [shown, setShown] = useState(bust);
   const [err, setErr] = useState(false);
   const [at, setAt] = useState(Date.now());
+  const [, force] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => setTick((n) => n + 1), Math.max(30_000, refreshMs));
-    return () => clearInterval(t);
-  }, [refreshMs]);
-  const full = url + (url.includes("?") ? "&" : "?") + "t=" + Math.floor(Date.now() / 30_000) + "-" + tick;
+    setShown(bust());
+    const t = setInterval(() => {
+      const next = bust();
+      const img = new Image();
+      img.referrerPolicy = "no-referrer";
+      img.onload = () => {
+        setShown(next);
+        setAt(Date.now());
+        setErr(false);
+      };
+      img.src = next;
+    }, every);
+    const tick = setInterval(() => force((n) => n + 1), 1000);
+    return () => {
+      clearInterval(t);
+      clearInterval(tick);
+    };
+  }, [url, every]); // eslint-disable-line react-hooks/exhaustive-deps
   if (err)
     return (
       <div className="grid h-full place-items-center p-3 text-center text-[11px] text-muted">
         The agency did not return an image (camera may be offline).
-        <button onClick={() => { setErr(false); setTick((n) => n + 1); }} className="mt-1 inline-flex items-center gap-1 text-cyan-300"><RefreshCw className="size-3" /> Retry</button>
+        <button onClick={() => { setErr(false); setShown(bust()); }} className="mt-1 inline-flex items-center gap-1 text-cyan-300"><RefreshCw className="size-3" /> Retry</button>
       </div>
     );
   return (
     <>
-      <img src={full} alt="Traffic camera still image" className="h-full w-full object-cover" onError={() => setErr(true)} onLoad={() => setAt(Date.now())} referrerPolicy="no-referrer" />
-      <div className="pointer-events-none absolute right-1.5 top-1.5 rounded bg-black/70 px-1 font-mono text-[9px] text-slate-300">loaded {new Date(at).toISOString().slice(11, 19)}Z</div>
+      <img
+        src={shown}
+        alt="Traffic camera still image"
+        className="h-full w-full object-cover"
+        onError={() => setErr(true)}
+        referrerPolicy="no-referrer"
+      />
+      <div className="pointer-events-none absolute right-1.5 top-1.5 rounded bg-black/70 px-1 font-mono text-[9px] text-slate-300" title={`Checked every ${Math.round(every / 1000)} s; the agency publishes a new frame roughly every ${Math.max(10, Math.round(refreshMs / 1000))} s–2 min`}>
+        refreshed {Math.max(0, Math.round((Date.now() - at) / 1000))}s ago
+      </div>
     </>
   );
 }

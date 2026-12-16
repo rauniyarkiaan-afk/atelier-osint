@@ -10,7 +10,7 @@ import { useSettings } from "../lib/settings";
 import { getQuakes, quakeToItem, getEonet, getGdacs, getFirms } from "../lib/sources/events";
 import { getNwsAlerts, nwsToItem } from "../lib/sources/weather";
 import { newsGeo } from "../lib/sources/news";
-import { loadAirports, airportToItem, getFlightsArea, flightToItem } from "../lib/sources/aviation";
+import { loadAirports, airportToItem, getFlightsArea, flightToItem, FLIGHT_CLASS, type FlightClass } from "../lib/sources/aviation";
 import { loadPorts, portToItem, getAisSnapshot, vesselToItem, geocode, type Place } from "../lib/sources/geo";
 import { CAM_SOURCES, loadCameras, cameraToItem, distanceKm, type Camera } from "../lib/sources/cameras";
 import { loadSatGroup, SatTracker, satToItem, satClass, SAT_GROUPS, type Omm } from "../lib/sources/satellites";
@@ -25,7 +25,7 @@ import { cx } from "../components/ui";
 
 type LayerId = "flights" | "ships" | "satellites" | "cameras" | "infrastructure" | "events" | "alerts" | "news" | "fires";
 const LAYERS: { id: LayerId; label: string; icon: ComponentType<{ className?: string }>; color: string; note: string }[] = [
-  { id: "flights", label: "Flights", icon: Plane, color: "#e0f2fe", note: "Airline flights only (ADS-B via adsb.lol), loaded around the map view. Private aircraft are hidden." },
+  { id: "flights", label: "Flights", icon: Plane, color: "#e0f2fe", note: "Commercial, private, military and helicopter traffic from public ADS-B (adsb.lol), loaded around the map view. Aircraft whose owners opted out of public display (FAA LADD/PIA) are left out." },
   { id: "ships", label: "Ships", icon: Ship, color: "#a3e635", note: "AIS snapshot for the view; commercial (Class A) vessels only. Needs the free AISSTREAM_API_KEY on the server." },
   { id: "satellites", label: "Satellites", icon: Satellite, color: "#c4b5fd", note: "Positions computed now from CelesTrak orbital elements (SGP4)." },
   { id: "cameras", label: "Cameras", icon: Cctv, color: "#14b8a6", note: "Public state DOT traffic cameras: 511PA and other 511 systems, Caltrans." },
@@ -74,6 +74,7 @@ export default function CommandMap({ params }: { params: URLSearchParams }) {
   const [rail, setRail] = useState(() => window.innerWidth >= 900);
   const [wall, setWall] = useState(false);
   const [satGroup, setSatGroup] = useState("active");
+  const [flCls, setFlCls] = useState<Set<FlightClass>>(() => new Set(Object.keys(FLIGHT_CLASS) as FlightClass[]));
   const [camSrcs] = useState<string[]>(() => CAM_SOURCES.map((s) => s.id));
 
   const initial = useMemo(() => {
@@ -172,9 +173,9 @@ export default function CommandMap({ params }: { params: URLSearchParams }) {
       { id: "news", kind: "badge", z: 6, visible: on.has("news"), items: news.data?.items ?? [], badge: () => ({ color: "#7e22ce", icon: "Newspaper", size: 16 }) },
       { id: "events", kind: "badge", z: 7, visible: on.has("events"), items: evts, badge: (i) => ({ color: (i.severity ?? 0) >= 0.85 ? "#dc2626" : (i.severity ?? 0) >= 0.55 ? "#ea580c" : "#ca8a04", icon: eventIcon(i), size: 15 + (i.severity ?? 0) * 8 }) },
       { id: "ships", kind: "ship", z: 8, visible: on.has("ships"), items: ais.data ? ais.data.vessels.map((v) => vesselToItem(v, ais.data!.collectedAt)) : [] },
-      { id: "flights", kind: "plane", z: 9, visible: on.has("flights"), items: flights.data ? flights.data.flights.filter((f) => !f.onGround).map((f) => flightToItem(f, flights.data!)) : [], color: () => "#f8fafc" },
+      { id: "flights", kind: "plane", z: 9, visible: on.has("flights"), items: flights.data ? flights.data.flights.filter((f) => !f.onGround && flCls.has(f.cls)).map((f) => flightToItem(f, flights.data!)) : [], color: (i) => ((i.severity ?? 0) >= 1 ? "#ef4444" : Object.values(FLIGHT_CLASS).find((c) => c.label === i.category)?.color ?? "#f8fafc") },
     ];
-  }, [on, airports.data, ports.data, camItems, satVer, firms.data, nws.data, news.data, quakes.data, eonet.data, gdacs.data, ais.data, flights.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on, airports.data, ports.data, camItems, satVer, firms.data, nws.data, news.data, quakes.data, eonet.data, gdacs.data, ais.data, flights.data, flCls]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => glyph.current?.setGroups(groups), [groups]);
   useEffect(() => glyph.current?.setSelected(selected?.id), [selected]);
@@ -297,7 +298,19 @@ export default function CommandMap({ params }: { params: URLSearchParams }) {
                       </select>
                     )}
                     {active && l.id === "cameras" && view.zoom < 5 && <div className="mt-0.5 text-[10px] text-cyan-400/60">Zoom in to see camera markers</div>}
-                    {active && l.id === "flights" && flights.data && <div className="mt-0.5 text-[10px] text-cyan-400/60">{global ? "Around map centre" : "In view"} · adsb.lol · {flights.data.hidden.toLocaleString()} non-airline hidden</div>}
+                    {active && l.id === "flights" && (
+                      <div className="mt-1 space-y-0.5">
+                        {(Object.keys(FLIGHT_CLASS) as FlightClass[]).map((k) => (
+                          <label key={k} className="flex cursor-pointer items-center gap-1.5 text-[10.5px] text-slate-300">
+                            <input type="checkbox" className="size-3 accent-cyan-500" checked={flCls.has(k)} onChange={() => setFlCls((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })} />
+                            <span className="size-2 rounded-full" style={{ background: FLIGHT_CLASS[k].color }} />
+                            <span className="flex-1">{FLIGHT_CLASS[k].label}</span>
+                            <span className="font-mono text-cyan-400/70">{flights.data ? flights.data.flights.filter((f) => f.cls === k && !f.onGround).length : ""}</span>
+                          </label>
+                        ))}
+                        {flights.data && <div className="text-[10px] text-cyan-400/60">{global ? "Around map centre" : "In view"} · adsb.lol · {flights.data.hidden} opted-out hidden · red = emergency squawk</div>}
+                      </div>
+                    )}
                     {active && l.id === "ships" && getServerStatus().ais?.configured && view.zoom >= 5 && (
                       <button onClick={() => setAisReq((n) => n + 1)} className="mt-0.5 text-[10px] text-cyan-300 hover:underline">Sample AIS for this view</button>
                     )}
@@ -313,7 +326,7 @@ export default function CommandMap({ params }: { params: URLSearchParams }) {
                 </div>
                 <a href="#/map?classic=1" className="mt-2 block text-[10px] text-cyan-400/70 hover:underline">Open classic map (all layers &amp; filters)</a>
               </div>
-              <p className="px-3 pb-2 text-[9.5px] leading-snug text-slate-500">Public sources only. No private aircraft, pleasure craft or people are tracked.</p>
+              <p className="px-3 pb-2 text-[9.5px] leading-snug text-slate-500">Public broadcast data only. No people, owner names or pleasure craft are shown.</p>
             </div>
           )}
         </div>

@@ -270,7 +270,7 @@ function Privacy() {
         <CardHeader icon={<ShieldCheck className="size-4" />} title="Responsible OSINT policy" subtitle="Built into the platform, not just written down" />
         <ul className="list-disc space-y-1.5 py-3 pl-9 pr-4 text-[13px] text-text/90">
           <li>Only publicly accessible, legally reusable sources are queried; no logins to third-party accounts and no restricted systems.</li>
-          <li>Aircraft: only airline-callsign flights are shown; private and general-aviation aircraft are hidden and there is no owner or registration lookup.</li>
+          <li>Aircraft: all public ADS-B traffic is shown (commercial, private, military, helicopters) with registration and type, except aircraft whose owners opted out of public display (FAA LADD/PIA). Owner names are never looked up.</li>
           <li>Vessels: only commercial Class A AIS transponders; sailing and pleasure craft are discarded server-side; snapshots are short samples, not tracking.</li>
           <li>No facial recognition, licence-plate recognition, people search, or personal-data enrichment exists in this application.</li>
           <li>Domain lookups show registrar and dates only; registrant contact data is never displayed.</li>

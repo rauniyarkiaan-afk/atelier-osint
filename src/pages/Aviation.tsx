@@ -73,7 +73,7 @@ export default function Aviation() {
   }, [flights.data]);
   const airlines = useMemo(() => {
     const m = new Map<string, number>();
-    for (const f of flights.data?.flights ?? []) m.set(f.callsign.slice(0, 3), (m.get(f.callsign.slice(0, 3)) ?? 0) + 1);
+    for (const f of (flights.data?.flights ?? []).filter((x) => x.cls === "airline")) m.set(f.callsign.slice(0, 3), (m.get(f.callsign.slice(0, 3)) ?? 0) + 1);
     return [...m.entries()].map(([label, value]) => ({ label, value, hint: "ICAO airline designator" })).sort((a, b) => b.value - a.value).slice(0, 10);
   }, [flights.data]);
   const origin = useMemo(() => {
@@ -87,7 +87,7 @@ export default function Aviation() {
       <PageHeader
         icon={<Plane className="size-5" />}
         title="Aviation Intelligence"
-        subtitle="Airport reference data and airline traffic from crowdsourced ADS-B receivers. Positions are near-real-time (seconds old), coverage depends on volunteer receivers, and routes come from a community database."
+        subtitle="Airport reference data and live air traffic (commercial, private, military, helicopters) from crowdsourced ADS-B receivers. Positions are near-real-time (seconds old), coverage depends on volunteer receivers, and routes come from a community database."
         actions={
           <Select value={settings.flightProvider} onChange={(e) => updateSettings({ flightProvider: e.target.value as "opensky" | "adsblol" })} aria-label="Flight data provider">
             <option value="opensky">OpenSky Network</option>
@@ -95,12 +95,12 @@ export default function Aviation() {
           </Select>
         }
       />
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: "live", label: "Live airline traffic" }, { id: "airports", label: "Airport database", count: airports.data?.length }, { id: "stats", label: "Statistics" }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "live", label: "Live air traffic" }, { id: "airports", label: "Airport database", count: airports.data?.length }, { id: "stats", label: "Statistics" }]} />
 
       {tab === "live" && (
         <div className="space-y-4 p-4 lg:p-6">
           <Notice>
-            <span className="inline-flex items-center gap-1 font-medium"><ShieldCheck className="size-3.5" /> Privacy policy:</span> only aircraft broadcasting an airline flight callsign are plotted. Private and general-aviation aircraft are counted but never shown, and ATELIER OSINT has no owner or registration lookup.
+            <span className="inline-flex items-center gap-1 font-medium"><ShieldCheck className="size-3.5" /> Privacy policy:</span> all aircraft publicly broadcasting ADS-B are shown, except those whose owners opted out of public display (FAA LADD/PIA). ATELIER OSINT shows registration and type but never owner names.
           </Notice>
           <div className="flex flex-wrap items-center gap-2">
             <Select onChange={(e) => { const r = REGIONS.find((x) => x.id === e.target.value); if (r) map?.flyTo([r.lat, r.lon], r.zoom); }} defaultValue="" aria-label="Jump to region">
@@ -120,7 +120,7 @@ export default function Aviation() {
             </label>
             {flights.data && (
               <span className="ml-auto text-xs text-muted">
-                Snapshot {fmtTime(flights.data.dataTime)} · {flights.data.flights.length} airline flights shown · {flights.data.hidden} other aircraft hidden
+                Snapshot {fmtTime(flights.data.dataTime)} · {flights.data.flights.length} aircraft shown · {flights.data.hidden} opted-out aircraft hidden
               </span>
             )}
           </div>

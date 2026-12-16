@@ -29,7 +29,7 @@ const GROUPS: { title: string; layers: { id: LayerId; label: string; color: stri
   { title: "News & events", layers: [{ id: "newsgeo", label: "Geolocated news (GDELT GEO)", color: "#c084fc" }] },
   { title: "Aviation", layers: [
     { id: "airports", label: "Airports (OurAirports)", color: "#38bdf8" },
-    { id: "flights", label: "Airline flights in view (ADS-B)", color: "#22d3ee", hint: "Loads for the current view" },
+    { id: "flights", label: "Aircraft in view (ADS-B)", color: "#22d3ee", hint: "Loads for the current view" },
   ] },
   { title: "Maritime", layers: [
     { id: "ports", label: "Ports (Natural Earth)", color: "#2dd4bf" },
@@ -145,7 +145,7 @@ export default function MapPage({ params }: { params: URLSearchParams }) {
     L.push({ id: "newsgeo", label: "News mentions", color: "#c084fc", visible: on.has("newsgeo"), loading: news.loading, error: news.error, items: news.data?.items ?? [], radius: (i) => 3 + (i.severity ?? 0) * 10 });
     const apts = (airports.data ?? []).filter((a) => (airportType === "all" ? true : airportType === "medium" ? a.type !== "small" : a.type === "large"));
     L.push({ id: "airports", label: "Airports", color: "#38bdf8", visible: on.has("airports"), loading: airports.loading, error: airports.error, items: apts.map(airportToItem), radius: (i) => (i.name.includes("(") ? 3.5 : 2.5) });
-    L.push({ id: "flights", label: "Airline flights", color: "#22d3ee", visible: on.has("flights"), loading: flights.loading, error: tooWideForFlights ? "Zoom in to load flights" : flights.error, items: flights.data ? flights.data.flights.map((f) => flightToItem(f, flights.data!)) : [], radius: () => 3 });
+    L.push({ id: "flights", label: "Aircraft", color: "#22d3ee", visible: on.has("flights"), loading: flights.loading, error: tooWideForFlights ? "Zoom in to load flights" : flights.error, items: flights.data ? flights.data.flights.map((f) => flightToItem(f, flights.data!)) : [], radius: () => 3 });
     L.push({ id: "ports", label: "Ports", color: "#2dd4bf", visible: on.has("ports"), loading: ports.loading, error: ports.error, items: (ports.data ?? []).map(portToItem), radius: (i) => 3 });
     L.push({ id: "vessels", label: "Vessels (AIS)", color: "#a3e635", visible: on.has("vessels"), loading: ais.loading, error: ais.error, items: ais.data ? ais.data.vessels.map((v) => vesselToItem(v, ais.data!.collectedAt)) : [], radius: () => 3 });
     L.push({ id: "weather", label: "City conditions", color: "#93c5fd", visible: on.has("weather"), loading: cities.loading, error: cities.error, items: (cities.data?.cities ?? []).map(cityWeatherToItem), radius: () => 5, colorFor: (i) => tempColor(Number(i.facts?.[0]?.[1].replace(/[^\d.-]/g, ""))) });
@@ -230,7 +230,7 @@ export default function MapPage({ params }: { params: URLSearchParams }) {
           initial={initial}
           legendExtra={
             <>
-              {on.has("flights") && flights.data && <div className="mt-1 text-[10px] text-dim">{flights.data.hidden} non-airline aircraft hidden (privacy)</div>}
+              {on.has("flights") && flights.data && <div className="mt-1 text-[10px] text-dim">{flights.data.hidden} opted-out aircraft hidden (LADD/PIA)</div>}
               {on.has("vessels") && ais.data && <div className="mt-1 text-[10px] text-dim">AIS: {ais.data.seconds}s sample · {ais.data.hidden} pleasure/sailing craft hidden</div>}
             </>
           }
@@ -307,7 +307,7 @@ export default function MapPage({ params }: { params: URLSearchParams }) {
             <span className="text-dim">{settings.flightProvider === "opensky" ? "OpenSky" : "adsb.lol"}</span>
           </div>
           {tooWideForFlights && <div className="text-amber-300/90">Zoom in to a region (≤ 60° wide) to load flights.</div>}
-          {flights.data && <div className="text-dim">{flights.data.flights.length} airline flights · snapshot {new Date(flights.data.dataTime).toISOString().slice(11, 19)} UTC</div>}
+          {flights.data && <div className="text-dim">{flights.data.flights.length} aircraft · snapshot {new Date(flights.data.dataTime).toISOString().slice(11, 19)} UTC</div>}
         </div>
       );
     if (id === "vessels")

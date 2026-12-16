@@ -296,7 +296,7 @@ export default function Overview() {
               <MiniStat label="Scheduled service" value={airports.data?.filter((a) => a.sched).length} />
               <MiniStat label="Countries" value={airports.data ? new Set(airports.data.map((a) => a.country)).size : undefined} />
             </div>
-            <p className="px-4 pb-3 text-[11px] text-dim">Live airline traffic loads per region on the Aviation page (OpenSky or adsb.lol, {settings.flightProvider} selected).</p>
+            <p className="px-4 pb-3 text-[11px] text-dim">Live air traffic loads per region on the Aviation page (OpenSky or adsb.lol, {settings.flightProvider} selected).</p>
             <SourceLine sources={["bundled"]} />
           </Card>
           <Card>
