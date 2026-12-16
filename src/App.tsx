@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import {
-  LayoutDashboard, Globe2, Newspaper, Plane, Ship, CloudSun, Factory, Flag, Wrench, FolderKanban, Share2, Archive, Bot, FileText, Settings as SettingsIcon, Menu, X, Radar,
+  LayoutDashboard, Globe2, Newspaper, Plane, Ship, CloudSun, Factory, Flag, Wrench, FolderKanban, Share2, Archive, Bot, FileText, Settings as SettingsIcon, Menu, X, Radar, Cctv,
 } from "lucide-react";
 import { useHashRoute } from "./lib/hooks";
 import { useHealth, hasProxy, getServerStatus } from "./lib/net";
@@ -10,7 +10,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 
 const pages: Record<string, ComponentType<{ params: URLSearchParams }>> = {
   overview: lazy(() => import("./pages/Overview")),
-  map: lazy(() => import("./pages/MapPage")),
+  map: lazy(() => import("./pages/MapRoute")),
+  cameras: lazy(() => import("./pages/Cameras")),
   news: lazy(() => import("./pages/News")),
   aviation: lazy(() => import("./pages/Aviation")),
   maritime: lazy(() => import("./pages/Maritime")),
@@ -29,6 +30,7 @@ const pages: Record<string, ComponentType<{ params: URLSearchParams }>> = {
 const NAV: { id: string; label: string; icon: ComponentType<{ className?: string }>; group?: string }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, group: "Monitor" },
   { id: "map", label: "Global Intelligence Map", icon: Globe2 },
+  { id: "cameras", label: "Live Cameras", icon: Cctv },
   { id: "news", label: "World News", icon: Newspaper },
   { id: "aviation", label: "Aviation Intelligence", icon: Plane },
   { id: "maritime", label: "Maritime Intelligence", icon: Ship },
@@ -49,6 +51,13 @@ export default function App() {
   const [open, setOpen] = useState(false);
   const root = path.split("/")[0];
   const Page = pages[root] ?? pages.overview;
+  // The command-centre map is full-bleed: the navigation becomes a slide-over.
+  const immersive = root === "map" && params.get("classic") !== "1";
+  useEffect(() => {
+    const h = () => setOpen(true);
+    window.addEventListener("atelier:menu", h);
+    return () => window.removeEventListener("atelier:menu", h);
+  }, []);
 
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
@@ -61,14 +70,14 @@ export default function App() {
 
   return (
     <div className="flex h-full">
-      <aside className={cx("fixed inset-y-0 left-0 z-[1500] flex w-64 flex-col border-r border-line bg-[#070c17] transition-transform lg:static lg:translate-x-0", open ? "translate-x-0" : "-translate-x-full")}>
+      <aside className={cx("fixed inset-y-0 left-0 z-[1500] flex w-64 flex-col border-r border-line bg-[#070c17] transition-transform", !immersive && "lg:static lg:translate-x-0", open ? "translate-x-0" : "-translate-x-full")}>
         <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
           <Radar className="size-6 text-cyan-400" />
           <div className="leading-tight">
             <div className="text-[13px] font-bold tracking-[0.14em] text-text">ATELIER OSINT</div>
             <div className="text-[10px] text-dim">Open-source intelligence · Atelier AI</div>
           </div>
-          <button className="ml-auto rounded p-1 text-muted hover:bg-raised lg:hidden" onClick={() => setOpen(false)} aria-label="Close menu">
+          <button className={cx("ml-auto rounded p-1 text-muted hover:bg-raised", !immersive && "lg:hidden")} onClick={() => setOpen(false)} aria-label="Close menu">
             <X className="size-4" />
           </button>
         </div>
@@ -89,16 +98,16 @@ export default function App() {
         </nav>
         <StatusFooter />
       </aside>
-      {open && <div className="fixed inset-0 z-[1400] bg-black/50 lg:hidden" onClick={() => setOpen(false)} />}
+      {open && <div className={cx("fixed inset-0 z-[1400] bg-black/50", !immersive && "lg:hidden")} onClick={() => setOpen(false)} />}
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 items-center gap-3 border-b border-line bg-panel px-3 lg:hidden">
+        <div className={cx("flex h-12 items-center gap-3 border-b border-line bg-panel px-3 lg:hidden", immersive && "hidden")}>
           <button className="rounded p-1.5 text-muted hover:bg-raised" onClick={() => setOpen(true)} aria-label="Open menu">
             <Menu className="size-5" />
           </button>
           <span className="text-[13px] font-bold tracking-[0.14em]">ATELIER OSINT</span>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className={cx("min-h-0 flex-1", immersive ? "overflow-hidden" : "overflow-y-auto")}>
           <ErrorBoundary key={root}>
             <Suspense fallback={<Loading label="Loading module…" className="p-8" />}>
               <Page params={params} />

@@ -173,6 +173,7 @@ export function flightToItem(f: Flight, snap: FlightSnapshot): IntelItem {
     reliability: "community",
     freshness: "near-real-time",
     category: "Flight",
+    heading: f.track ?? undefined,
     facts: [
       ["Callsign", f.callsign],
       ["Altitude", f.altM !== null ? `${Math.round(f.altM).toLocaleString()} m` : "—"],

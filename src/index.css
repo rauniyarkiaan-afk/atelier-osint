@@ -50,3 +50,40 @@
 .prose-intel blockquote { border-left: 3px solid #26385c; padding-left: 0.8em; color: #8597b8; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- command-centre map */
+@layer components {
+  .cc-panel {
+    border: 1px solid rgba(34, 211, 238, 0.22);
+    background: linear-gradient(180deg, rgba(3, 16, 26, 0.9), rgba(2, 8, 15, 0.92));
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px rgba(2, 6, 12, 0.6), 0 8px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(103, 232, 249, 0.06);
+    backdrop-filter: blur(6px);
+    color: #cffafe;
+  }
+  .cc-dim {
+    filter: brightness(0.55) saturate(0.55) contrast(1.15) hue-rotate(-8deg);
+  }
+  .cc-scan {
+    background:
+      repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px, rgba(0, 20, 30, 0.16) 3px),
+      radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 55%, rgba(0, 6, 12, 0.55) 100%);
+  }
+  .cc-root .leaflet-container {
+    background: #02060c;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  .cc-root .leaflet-control-zoom a {
+    background: rgba(3, 16, 26, 0.92);
+    color: #67e8f9;
+    border-color: rgba(34, 211, 238, 0.22);
+  }
+  .cc-root .leaflet-control-attribution {
+    background: rgba(2, 8, 15, 0.75);
+    color: #64748b;
+    font-size: 9px;
+  }
+  .cc-root .leaflet-control-attribution a {
+    color: #67e8f9;
+  }
+}

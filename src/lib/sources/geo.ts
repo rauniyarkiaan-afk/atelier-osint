@@ -239,6 +239,7 @@ export function vesselToItem(v: Vessel, collectedAt: number): IntelItem {
     reliability: "community",
     freshness: "near-real-time",
     category: "Vessel",
+    heading: v.heading !== null && v.heading < 360 ? v.heading : v.cog ?? undefined,
     facts: [
       ["MMSI", String(v.mmsi)],
       ["Type", shipTypeLabel(v.shipType)],

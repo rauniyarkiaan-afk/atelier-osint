@@ -8,6 +8,9 @@
     },
     "api/data.ts": {
       "maxDuration": 30
+    },
+    "api/cameras.ts": {
+      "maxDuration": 45
     }
   }
 }

@@ -34,6 +34,7 @@ export default defineConfig(({ mode }) => {
   for (const [k, v] of Object.entries(loadEnv(mode, process.cwd(), ""))) process.env[k] ??= v;
   return {
     plugins: [react(), tailwindcss(), apiInDev()],
+    worker: { format: "es" as const },
     build: { chunkSizeWarningLimit: 1500 },
   };
 });

@@ -22,6 +22,23 @@ export interface IntelItem {
   related?: { label: string; url: string }[];
   facts?: [string, string][];
   geometry?: GeoJSON.Geometry;
+  /** Public camera feed attached to this item (traffic cameras). */
+  camera?: CameraRef;
+  /** Heading in degrees for directional glyphs (aircraft, vessels). */
+  heading?: number;
+  /** Index into the satellite tracker (for drawing ground tracks). */
+  satIndex?: number;
+}
+
+export interface CameraRef {
+  src: string;
+  id: string;
+  /** Known snapshot URL (Caltrans); 511 sources load theirs on demand. */
+  snapshot?: string;
+  /** Public HLS stream, when the agency publishes one. */
+  hls?: string;
+  refreshSec?: number;
+  page?: string;
 }
 
 export const RELIABILITY_LABEL: Record<IntelItem["reliability"], { label: string; tone: "ok" | "info" | "warn" | "muted"; explain: string }> = {

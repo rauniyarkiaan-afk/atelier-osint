@@ -2,6 +2,7 @@
 // Uses the same free AI keys as the Atelier app: GROQ_API_KEY (required for AI) and GEMINI_API_KEY (optional backup).
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { camerasRoute } from "./cameras.js";
 
 const env = (k: string, d = "") => (process.env[k] ?? "").trim() || d;
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
@@ -16,6 +17,7 @@ export async function route(req: Request): Promise<Response> {
     if (path === "/api/intel") return req.method === "POST" ? intel(req) : json(aiStatus());
     if (path === "/api/data") return data(req, url);
     if (path === "/api/ais") return ais(url);
+    if (path === "/api/cameras") return camerasRoute(url);
     return json({ error: "Not found" }, 404);
   } catch (e) {
     return json({ error: (e as Error).message || "Server error" }, 500);
@@ -129,7 +131,7 @@ const ALLOWED = [
   "earthquake.usgs.gov", "eonet.gsfc.nasa.gov", "www.gdacs.org", "gdacs.org", "api.weather.gov", "api.open-meteo.com", "api.rainviewer.com",
   "api.gdeltproject.org", "opensky-network.org", "api.adsb.lol", "overpass-api.de", "nominatim.openstreetmap.org", "restcountries.com",
   "api.worldbank.org", "query.wikidata.org", "en.wikipedia.org", "firms.modaps.eosdis.nasa.gov", "rdap.org", "dns.google", "archive.org",
-  "raw.githubusercontent.com",
+  "raw.githubusercontent.com", "celestrak.org", "cwwp2.dot.ca.gov",
 ];
 const isAllowed = (host: string) => ALLOWED.includes(host) || /^rdap\.[a-z0-9.-]+$/.test(host) || host.endsWith(".rdap.org");
 const UA = "AtelierOSINT/1.0 (+https://github.com/; open-source research platform)";
