@@ -31,6 +31,9 @@ export function CameraView({ cam, name, compact, className }: { cam: CameraRef; 
           <span className="size-1.5 animate-pulse rounded-full bg-red-500" />
           {mode === "video" && cam.hls ? "Live video" : "Live still"}
         </div>
+        {compact && (detail.data?.name || name) && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/90 to-transparent px-1.5 pb-1 pt-4 text-[10px] font-medium text-slate-100">{detail.data?.name || name}</div>
+        )}
       </div>
       {!compact && (
         <div className="space-y-1 border-t border-cyan-500/15 px-2 py-1.5 text-[11px]">
@@ -74,7 +77,7 @@ function Snapshot({ url, refreshMs }: { url: string; refreshMs: number }) {
   return (
     <>
       <img src={full} alt="Traffic camera still image" className="h-full w-full object-cover" onError={() => setErr(true)} onLoad={() => setAt(Date.now())} referrerPolicy="no-referrer" />
-      <div className="pointer-events-none absolute bottom-1 right-1.5 rounded bg-black/70 px-1 font-mono text-[9px] text-slate-300">loaded {new Date(at).toISOString().slice(11, 19)}Z</div>
+      <div className="pointer-events-none absolute right-1.5 top-1.5 rounded bg-black/70 px-1 font-mono text-[9px] text-slate-300">loaded {new Date(at).toISOString().slice(11, 19)}Z</div>
     </>
   );
 }

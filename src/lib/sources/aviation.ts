@@ -237,3 +237,31 @@ export function greatCircle(a: { lat: number; lon: number }, b: { lat: number; l
   }
   return out;
 }
+
+/** Wide-area flights: several adsb.lol circles (≈250 NM each) tiled over the view, nearest to its centre first.
+ *  adsb.lol has no worldwide endpoint and OpenSky refuses anonymous cloud requests, so coverage is "around the map centre". */
+export async function getFlightsArea(bbox: [number, number, number, number], maxQueries = 9): Promise<FlightSnapshot & { circles: number }> {
+  const [w, s, e, n] = bbox;
+  const cLat = (s + n) / 2;
+  const cLon = (w + e) / 2;
+  const pts: [number, number][] = [];
+  const step = 7;
+  for (let lat = Math.max(-80, s + step / 2); lat <= Math.min(80, n); lat += step) {
+    const lonStep = step / Math.max(0.25, Math.cos((lat * Math.PI) / 180));
+    for (let lon = w + lonStep / 2; lon <= e; lon += lonStep) pts.push([lat, ((((lon + 180) % 360) + 360) % 360) - 180]);
+  }
+  if (!pts.length) pts.push([cLat, cLon]);
+  pts.sort((a, b) => Math.hypot(a[0] - cLat, a[1] - cLon) - Math.hypot(b[0] - cLat, b[1] - cLon));
+  const chosen = pts.slice(0, maxQueries);
+  const res = await Promise.allSettled(chosen.map(([lat, lon]) => getFlights("adsblol", [lon - 3.6, lat - 3.6, lon + 3.6, lat + 3.6])));
+  const ok = res.filter((r): r is PromiseFulfilledResult<FlightSnapshot> => r.status === "fulfilled").map((r) => r.value);
+  if (!ok.length) throw new Error((res[0] as PromiseRejectedResult).reason?.message ?? "adsb.lol unavailable");
+  const byId = new Map<string, Flight>();
+  let hidden = 0;
+  for (const snap of ok) {
+    hidden += snap.hidden;
+    for (const f of snap.flights) byId.set(f.icao24, f);
+  }
+  const flights = [...byId.values()];
+  return { flights, hidden, total: flights.length + hidden, provider: "adsblol", fetchedAt: Math.max(...ok.map((o) => o.fetchedAt)), dataTime: Math.max(...ok.map((o) => o.dataTime)), url: ok[0].url, circles: ok.length };
+}

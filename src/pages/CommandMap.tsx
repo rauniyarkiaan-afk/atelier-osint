@@ -10,7 +10,7 @@ import { useSettings } from "../lib/settings";
 import { getQuakes, quakeToItem, getEonet, getGdacs, getFirms } from "../lib/sources/events";
 import { getNwsAlerts, nwsToItem } from "../lib/sources/weather";
 import { newsGeo } from "../lib/sources/news";
-import { loadAirports, airportToItem, getFlights, flightToItem } from "../lib/sources/aviation";
+import { loadAirports, airportToItem, getFlightsArea, flightToItem } from "../lib/sources/aviation";
 import { loadPorts, portToItem, getAisSnapshot, vesselToItem, geocode, type Place } from "../lib/sources/geo";
 import { CAM_SOURCES, loadCameras, cameraToItem, distanceKm, type Camera } from "../lib/sources/cameras";
 import { loadSatGroup, SatTracker, satToItem, satClass, SAT_GROUPS, type Omm } from "../lib/sources/satellites";
@@ -25,7 +25,7 @@ import { cx } from "../components/ui";
 
 type LayerId = "flights" | "ships" | "satellites" | "cameras" | "infrastructure" | "events" | "alerts" | "news" | "fires";
 const LAYERS: { id: LayerId; label: string; icon: ComponentType<{ className?: string }>; color: string; note: string }[] = [
-  { id: "flights", label: "Flights", icon: Plane, color: "#e0f2fe", note: "Airline flights only (ADS-B, OpenSky / adsb.lol). Private aircraft are hidden." },
+  { id: "flights", label: "Flights", icon: Plane, color: "#e0f2fe", note: "Airline flights only (ADS-B via adsb.lol), loaded around the map view. Private aircraft are hidden." },
   { id: "ships", label: "Ships", icon: Ship, color: "#a3e635", note: "AIS snapshot for the view; commercial (Class A) vessels only. Needs the free AISSTREAM_API_KEY on the server." },
   { id: "satellites", label: "Satellites", icon: Satellite, color: "#c4b5fd", note: "Positions computed now from CelesTrak orbital elements (SGP4)." },
   { id: "cameras", label: "Cameras", icon: Cctv, color: "#14b8a6", note: "Public state DOT traffic cameras: 511PA and other 511 systems, Caltrans." },
@@ -84,13 +84,15 @@ export default function CommandMap({ params }: { params: URLSearchParams }) {
   useEffect(() => {
     if (params.get("cams") === "1") setWall(true);
   }, [params]);
+  useEffect(() => {
+    if (wall && window.innerWidth < 1100) setRail(false);
+  }, [wall]);
 
   // ---------- data
   const global = view.zoom <= 5;
   const vb = useDebounced(view.bbox, 900);
-  const flightBox: [number, number, number, number] = global ? [-180, -85, 180, 85] : vb;
-  const flightKey = global ? "world" : vb.map((v) => v.toFixed(0)).join(",");
-  const flights = useAsync(() => getFlights(global ? "opensky" : settings.flightProvider, flightBox), [flightKey, settings.flightProvider], { enabled: on.has("flights"), refreshMs: 120_000 });
+  const flightKey = vb.map((v) => (v / 3).toFixed(0)).join(",");
+  const flights = useAsync(() => getFlightsArea(vb, global ? 9 : 6), [flightKey], { enabled: on.has("flights"), refreshMs: 90_000 });
   const [aisReq, setAisReq] = useState(0);
   const ais = useAsync(() => getAisSnapshot(vb), [aisReq], { enabled: on.has("ships") && aisReq > 0 });
   useEffect(() => {
@@ -295,7 +297,7 @@ export default function CommandMap({ params }: { params: URLSearchParams }) {
                       </select>
                     )}
                     {active && l.id === "cameras" && view.zoom < 5 && <div className="mt-0.5 text-[10px] text-cyan-400/60">Zoom in to see camera markers</div>}
-                    {active && l.id === "flights" && flights.data && <div className="mt-0.5 text-[10px] text-cyan-400/60">{global ? "Worldwide" : "In view"} · {flights.data.hidden.toLocaleString()} non-airline hidden</div>}
+                    {active && l.id === "flights" && flights.data && <div className="mt-0.5 text-[10px] text-cyan-400/60">{global ? "Around map centre" : "In view"} · adsb.lol · {flights.data.hidden.toLocaleString()} non-airline hidden</div>}
                     {active && l.id === "ships" && getServerStatus().ais?.configured && view.zoom >= 5 && (
                       <button onClick={() => setAisReq((n) => n + 1)} className="mt-0.5 text-[10px] text-cyan-300 hover:underline">Sample AIS for this view</button>
                     )}
@@ -336,7 +338,7 @@ export default function CommandMap({ params }: { params: URLSearchParams }) {
                     <button className="block w-full text-left" onClick={() => { const it = cameraToItem(cam); setSelected(it); map?.flyTo([cam.lat, cam.lon], Math.max(view.zoom, 13)); }}>
                       <CameraView cam={cameraToItem(cam).camera!} name={cam.name} compact />
                     </button>
-                    <div className="mt-0.5 truncate font-mono text-[10px] text-cyan-300/80">{cam.name ?? CAM_SOURCES.find((s) => s.id === cam.src)?.region} · {d < 10 ? d.toFixed(1) : Math.round(d)} km</div>
+                    <div className="mt-0.5 truncate font-mono text-[10px] text-cyan-300/80">{CAM_SOURCES.find((s) => s.id === cam.src)?.name} · {d < 10 ? d.toFixed(1) : Math.round(d)} km</div>
                   </div>
                 ))}
               </div>
