@@ -147,9 +147,24 @@ interface GdacsFeature {
 }
 const GDACS_TYPES: Record<string, string> = { EQ: "Earthquake", TC: "Tropical cyclone", FL: "Flood", VO: "Volcano", DR: "Drought", WF: "Wildfire", TS: "Tsunami" };
 export async function getGdacs() {
-  const url = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/MAP?eventlist=EQ;TC;FL;VO;DR;WF";
-  const r = await fetchSource<{ features: GdacsFeature[] }>("gdacs", url, { ttl: 10 * 60_000 });
-  const items: IntelItem[] = r.data.features
+  // GDACS SEARCH returns at most 100 events, newest first, so Orange/Red (60 days) and Green (7 days) are
+  // fetched separately and only events GDACS still marks as current are kept.
+  const day = (n: number) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const base = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=EQ;TC;FL;VO;DR;WF";
+  const url = `${base}&alertlevel=Orange;Red&fromDate=${day(60)}&toDate=${day(-1)}`;
+  const greenUrl = `${base}&alertlevel=Green&fromDate=${day(7)}&toDate=${day(-1)}`;
+  const [r, g] = await Promise.all([
+    fetchSource<{ features: GdacsFeature[] }>("gdacs", url, { ttl: 10 * 60_000 }),
+    fetchSource<{ features: GdacsFeature[] }>("gdacs", greenUrl, { ttl: 10 * 60_000 }).catch(() => null),
+  ]);
+  const seen = new Set<string>();
+  const features = [...r.data.features, ...(g?.data.features ?? [])].filter((f) => {
+    const key = `${f.properties.eventtype}-${f.properties.eventid}`;
+    if (String(f.properties.iscurrent) !== "true" || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const items: IntelItem[] = features
     .filter((f) => f.geometry?.type === "Point")
     .map((f) => {
       const p = f.properties;
