@@ -184,10 +184,10 @@ export function gibsDate(daysAgo = 1) {
   return d.toISOString().slice(0, 10);
 }
 export const GIBS_LAYERS = {
-  truecolor: { id: "VIIRS_SNPP_CorrectedReflectance_TrueColor", label: "VIIRS true color (daily)", ext: "jpg", level: 9 },
-  modis: { id: "MODIS_Terra_CorrectedReflectance_TrueColor", label: "MODIS Terra true color (daily)", ext: "jpg", level: 9 },
+  truecolor: { id: "VIIRS_NOAA20_CorrectedReflectance_TrueColor", label: "VIIRS NOAA-20 true color (daily)", ext: "jpg", level: 9 },
+  modis: { id: "MODIS_Aqua_CorrectedReflectance_TrueColor", label: "MODIS Aqua true color (daily)", ext: "jpg", level: 9 },
   precip: { id: "IMERG_Precipitation_Rate", label: "IMERG precipitation rate", ext: "png", level: 6 },
-  lst: { id: "MODIS_Terra_Land_Surface_Temp_Day", label: "Land surface temperature (day)", ext: "png", level: 7 },
+  lst: { id: "MODIS_Aqua_Land_Surface_Temp_Day", label: "Land surface temperature (day)", ext: "png", level: 7 },
 } as const;
 export function gibsUrl(layer: keyof typeof GIBS_LAYERS, date = gibsDate(1)) {
   const l = GIBS_LAYERS[layer];
