@@ -148,6 +148,7 @@ async function data(req: Request, url: URL) {
   if (t.protocol !== "https:" && t.protocol !== "http:") return json({ error: "Only http(s) URLs" }, 400);
   if (url.searchParams.get("mode") === "article") return article(t);
   if (!isAllowed(t.hostname)) return json({ error: `Host not on the data allow-list: ${t.hostname}` }, 403);
+  if (t.hostname === "api.gdeltproject.org" && req.method === "GET") return gdelt(t);
   const init: RequestInit = { method: req.method, headers: { "user-agent": UA, accept: req.headers.get("accept") ?? "*/*" }, signal: AbortSignal.timeout(25_000), redirect: "follow" };
   if (req.method === "POST") {
     init.body = await req.text();
@@ -156,6 +157,33 @@ async function data(req: Request, url: URL) {
   const r = await fetch(t, init);
   const buf = await r.arrayBuffer();
   return new Response(buf, { status: r.status, headers: { "content-type": r.headers.get("content-type") ?? "application/octet-stream", "cache-control": "public, max-age=60" } });
+}
+
+// GDELT allows one request per 5 seconds per address, and Vercel functions share addresses, so space requests out,
+// retry when GDELT says to slow down, and keep answers for 10 minutes (memory and CDN).
+const gdeltCache = new Map<string, { at: number; body: string; type: string }>();
+let gdeltLast = 0;
+async function gdelt(t: URL) {
+  const key = t.toString();
+  const hit = gdeltCache.get(key);
+  const cached = (h: { body: string; type: string }) => new Response(h.body, { headers: { "content-type": h.type, "cache-control": "public, s-maxage=600, max-age=300" } });
+  if (hit && Date.now() - hit.at < 10 * 60_000) return cached(hit);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const wait = gdeltLast + 5_500 - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    gdeltLast = Date.now();
+    const r = await fetch(t, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(20_000) });
+    const body = await r.text();
+    if (r.status === 429 || /limit requests/i.test(body.slice(0, 300))) continue;
+    const type = r.headers.get("content-type") ?? "application/json";
+    if (!r.ok) return new Response(body, { status: r.status, headers: { "content-type": type, "cache-control": "no-store" } });
+    const entry = { at: Date.now(), body, type };
+    gdeltCache.set(key, entry);
+    if (gdeltCache.size > 200) gdeltCache.delete(gdeltCache.keys().next().value as string);
+    return cached(entry);
+  }
+  if (hit) return cached(hit);
+  return json({ error: "GDELT is limiting requests right now. Try again in a minute." }, 429);
 }
 
 // ---------- article reader with SSRF protection
