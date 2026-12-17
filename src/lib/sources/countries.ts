@@ -1,4 +1,4 @@
-// Country reference data: REST Countries, World Bank indicators, Wikidata, Wikipedia.
+// Country reference data: mledoze/countries (open dataset), World Bank indicators, Wikidata, Wikipedia.
 import { fetchSource } from "../net";
 
 export interface CountryBasic {
@@ -13,10 +13,72 @@ export interface CountryBasic {
   flags: { svg: string; png: string; alt?: string };
   latlng: number[];
 }
+type Mledoze = {
+  name: { common: string; official: string };
+  cca2: string;
+  cca3: string;
+  capital?: string[];
+  region: string;
+  subregion?: string;
+  area?: number;
+  latlng?: number[];
+  languages?: Record<string, string>;
+  currencies?: Record<string, { name: string; symbol?: string }>;
+  borders?: string[];
+  landlocked?: boolean;
+  unMember?: boolean;
+  independent?: boolean;
+  tld?: string[];
+  demonyms?: { eng?: { m: string } };
+  idd?: { root?: string; suffixes?: string[] };
+};
+// REST Countries now requires an account key, so country basics come from the open mledoze/countries dataset
+// (ODbL) and population from the World Bank.
+const COUNTRIES_URL = "https://raw.githubusercontent.com/mledoze/countries/master/countries.json";
+let rawP: Promise<{ rows: Mledoze[]; pop: Map<string, number>; fetchedAt: number }> | null = null;
+function loadRaw() {
+  rawP ??= Promise.all([
+    fetchSource<Mledoze[]>("restcountries", COUNTRIES_URL, { ttl: 7 * 24 * 3600_000, timeout: 30_000 }),
+    fetchSource<[unknown, { countryiso3code: string; value: number | null }[] | null]>("worldbank", "https://api.worldbank.org/v2/country/all/indicator/SP.POP.TOTL?format=json&mrnev=1&per_page=400", { ttl: 24 * 3600_000 }).catch(() => null),
+  ]).then(([c, p]) => ({
+    rows: c.data,
+    pop: new Map((p?.data?.[1] ?? []).filter((x) => x.value !== null).map((x) => [x.countryiso3code, x.value as number] as const)),
+    fetchedAt: c.fetchedAt,
+  }));
+  rawP.catch(() => (rawP = null));
+  return rawP;
+}
+function toFull(x: Mledoze, pop: Map<string, number>): CountryFull {
+  const lc = x.cca2.toLowerCase();
+  return {
+    name: { common: x.name.common, official: x.name.official },
+    cca2: x.cca2,
+    cca3: x.cca3,
+    capital: x.capital,
+    region: x.region,
+    subregion: x.subregion,
+    population: pop.get(x.cca3) ?? 0,
+    area: x.area ?? 0,
+    flags: { svg: `https://flagcdn.com/${lc}.svg`, png: `https://flagcdn.com/w320/${lc}.png`, alt: `Flag of ${x.name.common}` },
+    latlng: x.latlng ?? [0, 0],
+    languages: x.languages,
+    currencies: x.currencies,
+    borders: x.borders,
+    timezones: [],
+    landlocked: !!x.landlocked,
+    unMember: !!x.unMember,
+    independent: x.independent,
+    continents: [x.region],
+    tld: x.tld,
+    demonyms: x.demonyms,
+    idd: x.idd,
+    maps: { openStreetMaps: `https://www.openstreetmap.org/search?query=${encodeURIComponent(x.name.common)}`, googleMaps: `https://www.google.com/maps/place/${encodeURIComponent(x.name.common)}` },
+  };
+}
 let listP: Promise<{ countries: CountryBasic[]; fetchedAt: number }> | null = null;
 export function listCountries() {
-  listP ??= fetchSource<CountryBasic[]>("restcountries", "https://restcountries.com/v3.1/all?fields=name,cca2,cca3,capital,region,subregion,population,area,flags,latlng", { ttl: 24 * 3600_000 }).then((r) => ({
-    countries: r.data.sort((a, b) => a.name.common.localeCompare(b.name.common)),
+  listP ??= loadRaw().then((r) => ({
+    countries: r.rows.map((x) => toFull(x, r.pop)).sort((a, b) => a.name.common.localeCompare(b.name.common)),
     fetchedAt: r.fetchedAt,
   }));
   listP.catch(() => (listP = null));
@@ -40,8 +102,10 @@ export interface CountryFull extends CountryBasic {
   idd?: { root?: string; suffixes?: string[] };
 }
 export async function getCountry(cca3: string) {
-  const r = await fetchSource<CountryFull[]>("restcountries", `https://restcountries.com/v3.1/alpha/${cca3}`, { ttl: 24 * 3600_000 });
-  return { country: r.data[0], fetchedAt: r.fetchedAt };
+  const r = await loadRaw();
+  const x = r.rows.find((c) => c.cca3 === cca3.toUpperCase());
+  if (!x) throw new Error(`Unknown country code ${cca3}`);
+  return { country: toFull(x, r.pop), fetchedAt: r.fetchedAt };
 }
 
 export const WB_INDICATORS = {

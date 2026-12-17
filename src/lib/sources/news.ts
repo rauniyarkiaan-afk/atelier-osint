@@ -1,5 +1,6 @@
 // News: GDELT DOC 2.0 (articles + volume timeline) and GEO 2.0 (places mentioned in coverage).
-import { fetchSource, hostOf } from "../net";
+import { fetchSource } from "../net";
+import { listCountries } from "./countries";
 import { serverHeaders } from "../settings";
 import type { IntelItem } from "../types";
 
@@ -86,41 +87,41 @@ export async function newsTimeline(q: NewsQuery) {
 }
 
 export async function newsGeo(query: string, timespan = "24h") {
-  const url = `https://api.gdeltproject.org/api/v2/geo/geo?query=${encodeURIComponent(query)}&format=GeoJSON&timespan=${timespan}&maxpoints=250`;
-  const r = await fetchSource<string>("gdeltgeo", url, { as: "text", ttl: 15 * 60_000, timeout: 30_000 });
-  const text = r.data.trim();
-  if (!text.startsWith("{")) throw new Error(`GDELT GEO: ${text.slice(0, 200) || "empty response"}`);
-  const g = JSON.parse(text) as { features: { geometry: { coordinates: [number, number] }; properties: { name: string; count: number; html?: string; shareimage?: string } }[] };
-  const max = Math.max(1, ...g.features.map((f) => f.properties.count));
-  const items: IntelItem[] = g.features.map((f, i) => {
-    const links: { label: string; url: string }[] = [];
-    if (f.properties.html && typeof DOMParser !== "undefined") {
-      const doc = new DOMParser().parseFromString(f.properties.html, "text/html");
-      doc.querySelectorAll("a[href]").forEach((a) => {
-        const href = a.getAttribute("href") ?? "";
-        if (/^https?:\/\//.test(href) && links.length < 8) links.push({ label: (a.textContent || hostOf(href)).trim().slice(0, 110), url: href });
-      });
-    }
-    return {
-      id: `geo-${i}-${f.properties.name}`,
+  // GDELT retired its GEO 2.0 API (it now answers 404), so this maps where matching coverage is published instead:
+  // each article's source country, placed at that country's centre.
+  const [news, list] = await Promise.all([searchNews({ query, timespan, max: 250, sort: "hybridrel" }), listCountries()]);
+  const byName = new Map(list.countries.map((c) => [c.name.common.toLowerCase(), c] as const));
+  const groups = new Map<string, Article[]>();
+  for (const a of news.articles) {
+    const k = (a.sourcecountry || "").trim().toLowerCase();
+    if (!k) continue;
+    groups.set(k, [...(groups.get(k) ?? []), a]);
+  }
+  const max = Math.max(1, ...[...groups.values()].map((g) => g.length));
+  const items: IntelItem[] = [];
+  for (const [country, arts] of groups) {
+    const c = byName.get(country);
+    if (!c || c.latlng.length < 2) continue;
+    items.push({
+      id: `geo-${c.cca3}`,
       layer: "newsgeo",
-      name: f.properties.name,
-      lat: f.geometry.coordinates[1],
-      lon: f.geometry.coordinates[0],
-      description: `${f.properties.count} article${f.properties.count === 1 ? "" : "s"} in the last ${timespan} mention this place in connection with "${query}". Places are geocoded automatically from article text: a mention is not confirmation of where an event happened.`,
-      updated: r.fetchedAt,
-      sourceId: "gdeltgeo",
-      sourceName: "GDELT GEO 2.0",
-      sourceUrl: url,
+      name: `${c.name.common}: ${arts.length} article${arts.length === 1 ? "" : "s"}`,
+      lat: c.latlng[0],
+      lon: c.latlng[1],
+      description: `${arts.length} article${arts.length === 1 ? "" : "s"} from outlets in ${c.name.common} in the last ${timespan} match "${query}". The pin sits at the country's centre: it shows where coverage is published, not where events happened.`,
+      updated: news.fetchedAt,
+      sourceId: "gdelt",
+      sourceName: "GDELT DOC 2.0",
+      sourceUrl: news.url,
       reliability: "news-report",
       freshness: "near-real-time",
-      severity: f.properties.count / max,
-      category: "News mentions",
-      related: links,
-      facts: [["Matching articles", String(f.properties.count)], ["Query", query]],
-    };
-  });
-  return { items, fetchedAt: r.fetchedAt, url };
+      severity: arts.length / max,
+      category: "News coverage by country",
+      related: arts.slice(0, 8).map((a) => ({ label: a.title.slice(0, 110), url: a.url })),
+      facts: [["Matching articles", String(arts.length)], ["Query", query]],
+    });
+  }
+  return { items, fetchedAt: news.fetchedAt, url: news.url };
 }
 
 /** Article text for comparison/summaries. Uses the server proxy when available, otherwise the optional r.jina.ai reader. */
