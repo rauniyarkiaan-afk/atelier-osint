@@ -11,6 +11,9 @@
     },
     "api/cameras.ts": {
       "maxDuration": 45
+    },
+    "api/vision.ts": {
+      "maxDuration": 60
     }
   },
   "headers": [
