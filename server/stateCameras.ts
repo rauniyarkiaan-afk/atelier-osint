@@ -176,8 +176,8 @@ async function oregon() {
   );
 }
 async function virginia() {
-  const j = await getJson<any>("https://511.vdot.virginia.gov/services/map/array/cameras", { referer: "https://511.vdot.virginia.gov/" });
-  const feats: any[] = Array.isArray(j) ? j : (j.features ?? []);
+  const j = await getJson<any>("https://511.vdot.virginia.gov/services/511/map/array/cameras", { referer: "https://511.vdot.virginia.gov/" });
+  const feats: any[] = Array.isArray(j) ? j : (j.data ?? j.features ?? []);
   return keep(
     feats
       .filter((f) => f.properties?.active !== false)
@@ -234,7 +234,7 @@ export const STATE_ADAPTERS: Record<string, () => Promise<CamRow[]>> = {
   ky: kentucky,
   ma: () => graphql511("mass511.com"),
   md: maryland,
-  mn: () => graphql511("511mn.org"),
+  mn: () => cars511x("mn"),
   mo: missouri,
   nd: northDakota,
   nb: () => graphql511("www.511.nebraska.gov"),
