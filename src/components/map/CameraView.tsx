@@ -4,6 +4,7 @@ import { cameraDetail, CAM_SOURCES } from "../../lib/sources/cameras";
 import type { CameraRef } from "../../lib/types";
 import { useAsync } from "../../lib/hooks";
 import { cx, Spinner } from "../ui";
+import { AiTraffic } from "./AiTraffic";
 
 /** Shows a public DOT camera: live HLS video when the agency publishes it, otherwise its still image refreshed on the agency's schedule. */
 export function CameraView({ cam, name, compact, className }: { cam: CameraRef; name?: string; compact?: boolean; className?: string }) {
@@ -52,6 +53,7 @@ export function CameraView({ cam, name, compact, className }: { cam: CameraRef; 
               {src?.name ?? "Agency"} <ExternalLink className="size-3" />
             </a>
           </div>
+          <AiTraffic imageUrl={img?.url} />
         </div>
       )}
     </div>
