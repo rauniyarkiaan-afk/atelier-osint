@@ -22,7 +22,7 @@ export function CameraView({ cam, name, compact, className }: { cam: CameraRef; 
         ) : detail.error ? (
           <div className="grid h-full place-items-center p-3 text-center text-[11px] text-rose-300">Camera unavailable: {detail.error}</div>
         ) : mode === "video" && cam.hls ? (
-          <HlsVideo url={cam.hls} poster={img?.url} />
+          <HlsVideo url={cam.hls} poster={img?.url} onFail={img ? () => setMode("image") : undefined} />
         ) : img ? (
           <Snapshot url={img.url} refreshMs={img.refreshMs || 120_000} />
         ) : (
@@ -112,7 +112,7 @@ function Snapshot({ url, refreshMs }: { url: string; refreshMs: number }) {
   );
 }
 
-function HlsVideo({ url, poster }: { url: string; poster?: string }) {
+function HlsVideo({ url, poster, onFail }: { url: string; poster?: string; onFail?: () => void }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<string | null>(null);
@@ -123,6 +123,7 @@ function HlsVideo({ url, poster }: { url: string; poster?: string }) {
     let destroy: (() => void) | undefined;
     if (v.canPlayType("application/vnd.apple.mpegurl")) {
       v.src = url;
+      v.onerror = () => (onFail ? onFail() : setErr("Stream offline or blocked by the agency."));
     } else {
       void import("hls.js").then(({ default: Hls }) => {
         if (!Hls.isSupported()) return setErr("This browser cannot play the stream.");
@@ -139,7 +140,10 @@ function HlsVideo({ url, poster }: { url: string; poster?: string }) {
         });
         h.loadSource(url);
         h.attachMedia(v);
-        h.on(Hls.Events.ERROR, (_e, d) => d.fatal && setErr("Stream offline or blocked by the agency."));
+        h.on(Hls.Events.ERROR, (_e, d) => {
+          // Some agencies block outside players; fall back to the still image instead of a dead tile.
+          if (d.fatal) (onFail ? onFail() : setErr("Stream offline or blocked by the agency."));
+        });
         destroy = () => h.destroy();
       });
     }
