@@ -184,7 +184,7 @@ async function virginia() {
       .map((f) => {
         const p = f.properties ?? {};
         const [lon, lat] = f.geometry?.coordinates ?? [];
-        return row(p.id ?? p.name, lat, lon, p.description, { road: p.route, dir: p.direction, place: p.jurisdiction, snap: p.image_url });
+        return row(p.id ?? p.name, lat, lon, p.description, { road: p.route, dir: p.direction, place: p.jurisdiction, snap: p.image_url, hls: p.https_url });
       }),
   );
 }
