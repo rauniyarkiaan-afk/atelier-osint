@@ -67,6 +67,7 @@ function Snapshot({ url, refreshMs }: { url: string; refreshMs: number }) {
   const [shown, setShown] = useState(bust);
   const [err, setErr] = useState(false);
   const [at, setAt] = useState(Date.now());
+  const [res, setRes] = useState<string | null>(null);
   const [, force] = useState(0);
   useEffect(() => {
     setShown(bust());
@@ -99,12 +100,13 @@ function Snapshot({ url, refreshMs }: { url: string; refreshMs: number }) {
       <img
         src={shown}
         alt="Traffic camera still image"
-        className="h-full w-full object-cover"
+        className="h-full w-full bg-black object-contain"
+        onLoad={(e) => e.currentTarget.naturalWidth && setRes(`${e.currentTarget.naturalWidth}×${e.currentTarget.naturalHeight}`)}
         onError={() => setErr(true)}
         referrerPolicy="no-referrer"
       />
       <div className="pointer-events-none absolute right-1.5 top-1.5 rounded bg-black/70 px-1 font-mono text-[9px] text-slate-300" title={`Checked every ${Math.round(every / 1000)} s; the agency publishes a new frame roughly every ${Math.max(10, Math.round(refreshMs / 1000))} s–2 min`}>
-        refreshed {Math.max(0, Math.round((Date.now() - at) / 1000))}s ago
+        {res ? `${res} · ` : ""}refreshed {Math.max(0, Math.round((Date.now() - at) / 1000))}s ago
       </div>
     </>
   );
@@ -113,16 +115,28 @@ function Snapshot({ url, refreshMs }: { url: string; refreshMs: number }) {
 function HlsVideo({ url, poster }: { url: string; poster?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [res, setRes] = useState<string | null>(null);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
+    setRes(null);
     let destroy: (() => void) | undefined;
     if (v.canPlayType("application/vnd.apple.mpegurl")) {
       v.src = url;
     } else {
       void import("hls.js").then(({ default: Hls }) => {
         if (!Hls.isSupported()) return setErr("This browser cannot play the stream.");
-        const h = new Hls({ lowLatencyMode: true });
+        // Always aim for the agency's sharpest rendition: start on the top level, never cap to the player size.
+        const h = new Hls({ lowLatencyMode: true, capLevelToPlayerSize: false, abrEwmaDefaultEstimate: 8_000_000, abrBandWidthUpFactor: 0.95 });
+        h.on(Hls.Events.MANIFEST_PARSED, (_e, d) => {
+          if (d.levels.length < 2) return;
+          let top = 0;
+          d.levels.forEach((l, i) => {
+            const a = d.levels[top];
+            if ((l.width || 0) * (l.height || 0) > (a.width || 0) * (a.height || 0) || ((l.width || 0) * (l.height || 0) === (a.width || 0) * (a.height || 0) && l.bitrate > a.bitrate)) top = i;
+          });
+          h.startLevel = top;
+        });
         h.loadSource(url);
         h.attachMedia(v);
         h.on(Hls.Events.ERROR, (_e, d) => d.fatal && setErr("Stream offline or blocked by the agency."));
@@ -132,5 +146,19 @@ function HlsVideo({ url, poster }: { url: string; poster?: string }) {
     return () => destroy?.();
   }, [url]);
   if (err) return <div className="grid h-full place-items-center p-3 text-center text-[11px] text-muted">{err}</div>;
-  return <video ref={ref} poster={poster} autoPlay muted playsInline controls className="h-full w-full object-cover" />;
+  return (
+    <>
+      <video
+        ref={ref}
+        poster={poster}
+        autoPlay
+        muted
+        playsInline
+        controls
+        onLoadedMetadata={(e) => e.currentTarget.videoWidth && setRes(`${e.currentTarget.videoWidth}×${e.currentTarget.videoHeight}`)}
+        className="h-full w-full bg-black object-contain"
+      />
+      {res && <div className="pointer-events-none absolute right-1.5 top-1.5 rounded bg-black/70 px-1 font-mono text-[9px] text-slate-300" title="Native resolution the agency streams at">{res}</div>}
+    </>
+  );
 }
