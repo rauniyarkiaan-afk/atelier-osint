@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import {
-  LayoutDashboard, Globe2, Newspaper, Plane, Ship, CloudSun, Factory, Flag, Wrench, FolderKanban, Share2, Archive, Bot, FileText, Settings as SettingsIcon, Menu, X, Radar, Cctv,
+  LayoutDashboard, Globe2, Newspaper, Plane, Ship, CloudSun, Factory, Flag, Wrench, FolderKanban, Share2, Archive, Bot, FileText, Settings as SettingsIcon, Menu, X, Radar, Cctv, ShieldCheck,
 } from "lucide-react";
 import { useHashRoute } from "./lib/hooks";
 import { useHealth, hasProxy, getServerStatus } from "./lib/net";
@@ -25,6 +25,7 @@ const pages: Record<string, ComponentType<{ params: URLSearchParams }>> = {
   assistant: lazy(() => import("./pages/Assistant")),
   reports: lazy(() => import("./pages/Reports")),
   settings: lazy(() => import("./pages/Settings")),
+  security: lazy(() => import("./pages/Security")),
 };
 
 const NAV: { id: string; label: string; icon: ComponentType<{ className?: string }>; group?: string }[] = [
@@ -44,6 +45,7 @@ const NAV: { id: string; label: string; icon: ComponentType<{ className?: string
   { id: "assistant", label: "AI Intelligence Assistant", icon: Bot, group: "Analyze" },
   { id: "reports", label: "Report Generator", icon: FileText },
   { id: "settings", label: "Settings", icon: SettingsIcon, group: "System" },
+  { id: "security", label: "Security Check", icon: ShieldCheck },
 ];
 
 export default function App() {
