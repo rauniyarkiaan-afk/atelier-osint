@@ -4,6 +4,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { camerasRoute } from "./cameras.js";
 import { vision } from "./vision.js";
+import { security } from "./security.js";
 
 const env = (k: string, d = "") => (process.env[k] ?? "").trim() || d;
 const json = (data: unknown, status = 200, extra: Record<string, string> = {}) =>
@@ -19,6 +20,7 @@ export async function route(req: Request): Promise<Response> {
     if (path === "/api/data") return data(req, url);
     if (path === "/api/ais") return ais(url);
     if (path === "/api/cameras") return camerasRoute(url);
+    if (path === "/api/security") return security(req);
     if (path === "/api/vision") return req.method === "POST" ? vision(req) : json({ ok: true, info: "POST { imageUrl } to count vehicles in a public camera still" });
     return json({ error: "Not found" }, 404);
   } catch (e) {
