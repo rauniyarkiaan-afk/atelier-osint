@@ -14,6 +14,10 @@
     },
     "api/vision.ts": {
       "maxDuration": 60
+    },
+    "api/security.ts": {
+      "maxDuration": 60,
+      "includeFiles": "package-lock.json"
     }
   },
   "headers": [
